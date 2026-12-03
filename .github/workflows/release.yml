@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-skill-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.package.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: '0.13.9'
+          python-version: '3.13'
+          enable-cache: false
+      - name: Build and checksum ZIP
+        id: package
+        run: |
+          uv run --locked python tools/package.py --out dist/release --release-tag "$GITHUB_REF_NAME"
+          commit=$(git rev-parse HEAD)
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+          cd dist/release
+          sha256sum skills.zip > SHA256SUMS
+      - name: Check Python style
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+      - name: Run tests
+        run: uv run --locked python -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: islide-release
+          path: |
+            dist/release/skills.zip
+            dist/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: islide-release
+          path: release
+      - name: Publish GitHub Release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          sha256sum --check SHA256SUMS
+          remote_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq '.sha')
+          if [[ "$remote_commit" != "$RELEASE_COMMIT" ]]; then
+            printf 'The remote tag no longer points to the packaged commit.\n' >&2
+            exit 1
+          fi
+          printf 'Packaged commit: `%s`\n\n' "$RELEASE_COMMIT" > notes.md
+          printf 'If your Agent supports ZIP imports, verify `skills.zip` against `SHA256SUMS` before importing it.\n\n' >> notes.md
+          printf 'Installation and update guide: https://agent.islide.cc/setup.md\n' >> notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "iSlide ${GITHUB_REF_NAME#v}" --notes-file notes.md skills.zip SHA256SUMS

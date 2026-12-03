@@ -1,0 +1,7 @@
+pre-commit:
+  jobs:
+    - name: ruff
+      glob: "**/*.py"
+      run: >-
+        uv run --locked ruff check -- {staged_files} &&
+        uv run --locked ruff format --check -- {staged_files}
