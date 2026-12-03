@@ -3,7 +3,7 @@ name: islide
 description: 使用 iSlide 设计规范制作或优化 PPT、演示文稿与 deck。适用于按选定模板制作风格统一、可编辑的 PPT。
 compatibility: 需要可运行 Python 3.10 或更新版本的 Agent 宿主，以及访问 iSlide 服务和模板选择页的网络。
 metadata:
-  version: "0.1.5"
+  version: "0.2.0"
   display_name: "iSlide 设计 PPT"
   display_name_en: "iSlide PPT Design"
   description_zh: "iSlide 官方技能，按选定的模板，或上传自己的模板，Agent 快速生成风格统一、可编辑的 PPT。"
