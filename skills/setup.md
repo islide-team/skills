@@ -22,15 +22,15 @@
   npx skills@latest add islide-team/skills --skill islide
   ```
 
-- **用 ZIP**：从 [最新正式发布](https://github.com/islide-team/skills/releases/latest) 下载 `skills.zip` 和 `SHA256SUMS`，核对 SHA-256 后直接导入，或解压到新的空目录后安装完整的 `islide/`。
+- **用 ZIP**：下载最新正式版的 [`skills.zip`](https://github.com/islide-team/skills/releases/latest/download/skills.zip) 和 [`SHA256SUMS`](https://github.com/islide-team/skills/releases/latest/download/SHA256SUMS)。核对 SHA-256 后，直接导入 ZIP，或解压到新的空目录，再用宿主安装完整的 `islide/`。也可在解压目录运行 `npx skills@latest add ./islide --skill islide`。
 
 升级后让宿主加载新版 Skill，再做下方验证。
 
 ## 验证
 
-从宿主加载的 `SKILL.md` 所在目录找到 `scripts/islide.py`，运行 `python3 "<CLI绝对路径>" --help`（Windows 可用 `py -3`）。确认命令正常退出，并显示 `session` 和 `diagram`。这个检查不联网。
+从宿主实际加载的 `SKILL.md` 所在目录找到 `scripts/islide.py`，运行 `python3 "<CLI绝对路径>" --help`（Windows 可用 `py -3`）。确认命令正常退出并显示帮助。这一步不联网。
 
 ## 下载镜像
 
-- **GitHub ZIP**：在 `skills.zip` 的官方 URL 前加 `https://gh-proxy.com/` 或 `https://gh-proxy.org/`。`SHA256SUMS` 从同一官方 Release 下载。
+- **GitHub ZIP**：如果无法直接下载上面的 `skills.zip`，在完整下载地址前加 `https://gh-proxy.com/` 或 `https://gh-proxy.org/`。下载后用同一正式版本的 `SHA256SUMS` 校验。
 - **npm**：使用 `npx` 时可加 `--registry=https://registry.npmmirror.com`。
