@@ -5,6 +5,13 @@ import subprocess
 import sys
 
 
+def split_skill(text):
+    opening, header, body = text.split("---\n", 2)
+    if opening:
+        raise ValueError("SKILL.md must start with frontmatter")
+    return header, body
+
+
 def isolated_env(home, **overrides):
     env = {
         name: os.environ[name]

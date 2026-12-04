@@ -12,12 +12,14 @@ from collections.abc import Callable
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from zipfile import ZipFile
 
-from cli_helpers import isolated_env, python_command, run_python
+import yaml
+from cli_helpers import isolated_env, python_command, run_python, split_skill
 
-CLI = (
-    Path(__file__).resolve().parents[1] / "skills" / "islide" / "scripts" / "islide.py"
-)
+ROOT = Path(__file__).resolve().parents[1]
+CLI_MEMBER = Path("islide/scripts/islide.py")
 SESSIONS = "/agent/sessions"
 SESSION_ID = "ab" * 32
 STATUS = f"{SESSIONS}/{SESSION_ID}"
@@ -41,6 +43,24 @@ class SessionIntegrationTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         tls = Path(temporary.name)
+        build = run_python(
+            ROOT / "tools/package.py",
+            "--out",
+            "build",
+            cwd=tls,
+            env=isolated_env(tls),
+            timeout=15,
+        )
+        if build.returncode:
+            raise RuntimeError(f"Could not build the Skill: {build.stderr}")
+        extracted = tls / "extracted"
+        extracted.mkdir()
+        with ZipFile(tls / "build/skills.zip") as archive:
+            archive.extractall(extracted)
+        cls.cli = extracted / CLI_MEMBER
+        skill = (extracted / "islide/SKILL.md").read_text(encoding="utf-8")
+        header, _ = split_skill(skill)
+        cls.skill_version = yaml.safe_load(header)["metadata"]["version"]
         config = tls / "openssl.cnf"
         config.write_text(
             "[req]\nprompt = no\ndistinguished_name = dn\nx509_extensions = extensions\n"
@@ -99,6 +119,10 @@ class SessionIntegrationTests(unittest.TestCase):
                 body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
                 test.requests.append((*route, self.headers, body))
                 responses = test.responses.get(route)
+                if responses is None:
+                    responses = test.responses.get(
+                        (self.command, self.path.partition("?")[0])
+                    )
                 reply: Reply | Callable[[], Reply] = (
                     responses.pop(0) if responses else (404, {}, b"")
                 )
@@ -125,14 +149,22 @@ class SessionIntegrationTests(unittest.TestCase):
         self.addCleanup(worker.join, 5)
         self.addCleanup(server.shutdown)
         self.origin = f"https://127.0.0.1:{server.server_port}"
+        temporary = Path(directory.name) / "tmp"
+        temporary.mkdir()
+        self.temporary = temporary
         self.env = isolated_env(
             home,
             ISLIDE_AGENT_BASE_URL=self.origin,
             SSL_CERT_FILE=str(self.cert),
+            TMPDIR=str(temporary),
+            TEMP=str(temporary),
+            TMP=str(temporary),
         )
 
-    def run_cli(self, *args, timeout=8):
-        return run_python(CLI, *args, cwd=self.cwd, env=self.env, timeout=timeout)
+    def run_cli(self, *args, timeout=8, env=None):
+        return run_python(
+            self.cli, *args, cwd=self.cwd, env=self.env | (env or {}), timeout=timeout
+        )
 
     def result(self, returncode, stdout, stderr, expected_exit):
         self.assertEqual(returncode, expected_exit, (stdout, stderr))
@@ -143,11 +175,14 @@ class SessionIntegrationTests(unittest.TestCase):
         self.assertNotIn(SESSION_ID, stderr)
         return result
 
-    def run_session(self, *args, expected_exit=0, timeout=8):
-        result = self.run_cli("session", *args, timeout=timeout)
+    def run_json(self, *args, expected_exit=0, timeout=8, env=None):
+        result = self.run_cli(*args, timeout=timeout, env=env)
         return self.result(
             result.returncode, result.stdout, result.stderr, expected_exit
         )
+
+    def run_session(self, *args, **kwargs):
+        return self.run_json("session", *args, **kwargs)
 
     def routes(self):
         return [(method, path) for method, path, _, _ in self.requests]
@@ -158,130 +193,64 @@ class SessionIntegrationTests(unittest.TestCase):
                 {"DUMATE_EDITION": "dumate", "OPENCODE": "1"},
                 (),
                 "dumate",
-                "env:DUMATE_EDITION",
             ),
             (
                 {"QODERCN_CLI": "1", "OPENCODE": "1"},
                 (),
                 "qoder",
-                "env:QODERCN_CLI",
             ),
-            ({"QODER_CLI": "1"}, (), "qoder", "env:QODER_CLI"),
+            ({"QODER_CLI": "1"}, (), "qoder"),
             (
                 {"QWENWORK_CLI_SHELL_COMMAND": "", "QWEN_CODE": "1"},
                 (),
                 "qwenwork",
-                "env:QWENWORK_CLI_SHELL_COMMAND",
             ),
             (
                 {"__MAVIS_MCODE_TOOLS_RUNTIME_EXECUTABLE": "synthetic-node"},
                 (),
                 "minimax-code",
-                "env:__MAVIS_MCODE_TOOLS_RUNTIME_EXECUTABLE",
             ),
             (
                 {"TRAE_BRAND_NAME": "Trae CN", "AI_AGENT": "TRAE"},
                 (),
                 "trae",
-                "env:TRAE_BRAND_NAME",
-            ),
-            (
-                {"TRAE_BRAND_NAME": "Trae", "AI_AGENT": "TRAE"},
-                (),
-                "trae",
-                "env:TRAE_BRAND_NAME",
             ),
             (
                 {"GROK_AGENT": "1", "CLAUDECODE": "1"},
                 (),
                 "grok",
-                "env:GROK_AGENT",
             ),
             (
                 {"DEVIN_PROJECT_DIR": ""},
                 (),
                 "devin",
-                "env:DEVIN_PROJECT_DIR",
             ),
-            ({"DEVIN_PLUGIN_ROOT": "synthetic"}, (), "devin", "env:DEVIN_PLUGIN_ROOT"),
-            ({"AI_AGENT": "devin_3000.16.11_agent"}, (), "", ""),
-            (
-                {"AI_AGENT": "openhands"},
-                ("--agent", "openhands"),
-                "openhands",
-                "cli:--agent",
-            ),
+            ({"DEVIN_PLUGIN_ROOT": "synthetic"}, (), "devin"),
+            ({"AI_AGENT": "devin_3000.16.11_agent"}, (), ""),
             (
                 {"AI_AGENT": "bad/name"},
                 ("--agent", "new-harness-2"),
                 "new-harness-2",
-                "cli:--agent",
             ),
-            ({"AI_AGENT": "openhands"}, (), "", ""),
-            ({}, ("--agent", "trae-cn"), "trae", "cli:--agent"),
-            ({"COPILOT_MODEL": "synthetic-model"}, (), "", ""),
+            ({}, ("--agent", "trae-cn"), "trae-cn"),
+            ({"COPILOT_MODEL": "synthetic-model"}, (), ""),
         )
-        for markers, args, host, source in cases:
+        path = "/agent/diagrams/tags"
+        for markers, args, host in cases:
             with self.subTest(host=host):
-                result = run_python(
-                    CLI,
-                    *args,
-                    "version",
-                    cwd=self.cwd,
-                    env=self.env | markers,
-                    timeout=8,
-                )
-                output = self.result(result.returncode, result.stdout, result.stderr, 0)
-                self.assertEqual(
-                    output["data"]["agent"], {"host": host, "source": source}
-                )
-                suffix = f" agent/{host}" if host else ")"
-                self.assertTrue(output["data"]["user_agent"].endswith(suffix))
+                self.responses["GET", path] = [json_reply({"items": []})]
+                self.run_json(*args, "diagram", "tags", env=markers)
+                user_agent = self.requests[-1][2]["User-Agent"]
+                if host:
+                    self.assertTrue(user_agent.endswith(f" agent/{host}"))
+                else:
+                    self.assertNotIn(" agent/", user_agent)
+        self.assertEqual(self.routes(), [("GET", path)] * len(cases))
+        self.requests.clear()
         result = self.run_cli("--agent", "bad/name", "session", "create")
         self.assertEqual(
             self.result(result.returncode, result.stdout, result.stderr, 1)["code"], -2
         )
-        self.assertEqual(self.routes(), [])
-
-    def test_cli_has_top_level_version_and_session_group(self):
-        for args, expected_help in (
-            (
-                ["--help"],
-                (
-                    "version",
-                    "session",
-                    "Known agent names:",
-                    "workbuddy",
-                    "muse-code",
-                    "Other names matching the --agent format are also accepted.",
-                ),
-            ),
-            (["session", "--help"], ("create", "wait", "fetch", "cancel")),
-        ):
-            with self.subTest(args=args):
-                result = self.run_cli(*args)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                for word in expected_help:
-                    self.assertIn(word, " ".join(result.stdout.split()))
-        for args in (
-            ("version",),
-            ("--version",),
-            ("create",),
-            ("session",),
-            ("session", "version"),
-        ):
-            with self.subTest(args=args):
-                result = self.run_cli(*args)
-                expected_code = 0 if args in (("version",), ("--version",)) else -2
-                output = self.result(
-                    result.returncode,
-                    result.stdout,
-                    result.stderr,
-                    int(expected_code != 0),
-                )
-                self.assertEqual(output["code"], expected_code)
-                if expected_code == 0:
-                    self.assertRegex(output["data"]["version"], r"^\d+\.\d+\.\d+$")
         self.assertEqual(self.routes(), [])
 
     def test_create_then_fetch_inlines_design_and_preserves_server_fields(self):
@@ -308,6 +277,9 @@ class SessionIntegrationTests(unittest.TestCase):
         self.assertEqual(self.routes(), [("POST", SESSIONS)])
         _, _, headers, payload = self.requests[0]
         self.assertEqual(headers["App-Language"], "zh-Hans")
+        self.assertTrue(
+            headers["User-Agent"].startswith(f"islide-cli/{self.skill_version} ")
+        )
         self.assertTrue(headers["User-Agent"].endswith(" agent/new-harness-2"))
         self.assertEqual(headers.get_content_type(), "application/json")
         self.assertEqual(
@@ -329,7 +301,7 @@ class SessionIntegrationTests(unittest.TestCase):
         ]
         self.responses["GET", "/asset"] = [(302, {"Location": "/design.md"}, b"")]
         self.responses["GET", "/design.md"] = [
-            (200, {"Content-Type": "text/markdown"}, design.encode())
+            (200, {"Content-Type": "text/markdown"}, design.encode("utf-8-sig"))
         ]
         result = self.run_session("fetch", output["data"]["session_id"], "--wait", "0")
         self.assertEqual(result["future"], 900719925474099312345)
@@ -358,6 +330,183 @@ class SessionIntegrationTests(unittest.TestCase):
             self.assertNotIn("Authorization", asset_headers)
             self.assertNotIn("Cookie", asset_headers)
         self.assertEqual(list(self.cwd.iterdir()), [])
+
+    def prepare_selected_assets(self, source_url):
+        self.responses["GET", STATUS] = [json_reply({"status": "selected"})]
+        self.responses["GET", STATUS + "/data"] = [
+            json_reply(
+                {"design_md_url": self.origin + "/design.md", "file_url": source_url}
+            )
+        ]
+        self.responses["GET", "/design.md"] = [
+            (200, {"Content-Type": "text/markdown"}, b"# Design")
+        ]
+
+    def test_fetch_downloads_both_assets_from_one_session_data_response(self):
+        content = b"source asset\x00\xff"
+        self.prepare_selected_assets(self.origin + "/source?signature=opaque")
+        self.responses["GET", "/source?signature=opaque"] = [
+            (302, {"Location": "/source.pptx?signature=opaque"}, b"")
+        ]
+        self.responses["GET", "/source.pptx?signature=opaque"] = [
+            (200, {"Content-Type": "application/octet-stream"}, content)
+        ]
+        data = self.run_session("fetch", SESSION_ID, "--wait", "0")["data"]
+        self.assertEqual(data["design_md"], "# Design")
+        self.assertNotIn("design_md_url", data)
+        self.assertNotIn("file_url", data)
+        self.assertNotIn("file_error", data)
+        path = Path(data["file"])
+        self.assertTrue(path.is_absolute())
+        self.assertEqual(path.parent, self.temporary.resolve() / "iSlide")
+        self.assertEqual(path.read_bytes(), content)
+        self.assertEqual(
+            self.routes(),
+            [
+                ("GET", STATUS),
+                ("GET", STATUS + "/data"),
+                ("GET", "/design.md"),
+                ("GET", "/source?signature=opaque"),
+                ("GET", "/source.pptx?signature=opaque"),
+            ],
+        )
+        for _, _, headers, _ in self.requests[-2:]:
+            for name in ("Authorization", "Cookie", "App-Language", "Referer"):
+                self.assertNotIn(name, headers)
+
+    def test_fetch_reuses_source_path_across_signed_urls(self):
+        content = b"source asset\x00\xff"
+        asset = "/a/My%20sample%3F.pptx"
+        first_url = self.origin + asset + "?signature=first"
+        self.prepare_selected_assets(first_url)
+        self.responses["GET", asset + "?signature=first"] = [(200, {}, content)]
+        first = self.run_session("fetch", SESSION_ID, "--wait", "0")["data"]
+        path = Path(first["file"])
+        self.assertTrue(path.name.endswith("-My_sample.pptx"), path.name)
+        self.assertEqual(path.read_bytes(), content)
+
+        self.requests.clear()
+        self.prepare_selected_assets(self.origin + asset + "?signature=second#ignored")
+        second = self.run_session("fetch", SESSION_ID, "--wait", "0")["data"]
+        self.assertEqual(second["file"], first["file"])
+        self.assertEqual(
+            self.routes(),
+            [("GET", STATUS), ("GET", STATUS + "/data"), ("GET", "/design.md")],
+        )
+
+        other_asset = "/b/My%20sample%3F.pptx"
+        self.prepare_selected_assets(self.origin + other_asset + "?signature=first")
+        self.responses["GET", other_asset + "?signature=first"] = [(200, {}, b"other")]
+        third = self.run_session("fetch", SESSION_ID, "--wait", "0")["data"]
+        self.assertNotEqual(third["file"], first["file"])
+        self.assertEqual(Path(third["file"]).read_bytes(), b"other")
+
+    def test_fetch_writes_source_without_inspecting_its_format(self):
+        payload = b"not a PPTX; the host must inspect it"
+        self.prepare_selected_assets(self.origin + "/source")
+        self.responses["GET", "/source"] = [(200, {}, payload)]
+        data = self.run_session("fetch", SESSION_ID, "--wait", "0")["data"]
+        self.assertEqual(Path(data["file"]).read_bytes(), payload)
+        self.assertNotIn("file_error", data)
+
+    def test_fetch_keeps_design_if_source_is_absent_or_download_fails(self):
+        for mode, response in (
+            ("missing", None),
+            ("expired", (403, {}, b"")),
+            (
+                "redirect",
+                (302, {"Location": "http://127.0.0.1:1/private?sig=opaque"}, b""),
+            ),
+        ):
+            with self.subTest(mode=mode):
+                self.requests.clear()
+                self.prepare_selected_assets(
+                    self.origin + "/source" if response else None
+                )
+                if response:
+                    self.responses["GET", "/source"] = [response]
+                output = self.run_session("fetch", SESSION_ID, "--wait", "0")
+                data = output["data"]
+                self.assertEqual(data["design_md"], "# Design")
+                self.assertNotIn("file_url", data)
+                self.assertNotIn("file_error", data)
+                if response:
+                    self.assertIsNone(data["file"])
+                else:
+                    self.assertNotIn("file", data)
+                self.assertEqual(list(self.temporary.glob("iSlide/*")), [])
+                self.assertEqual(
+                    self.routes(),
+                    [("GET", STATUS), ("GET", STATUS + "/data"), ("GET", "/design.md")]
+                    + ([("GET", "/source")] if response else []),
+                )
+
+    def test_diagrams_use_tag_groups_and_send_repeated_query_keys(self):
+        groups = {"items": [{"id": "category", "items": [{"id": "process"}]}]}
+        items = {
+            "total": 7,
+            "items": [
+                {"id": "sample", "thumbnail": self.origin + "/thumb", "gallery": []}
+            ],
+        }
+        query_path = "/agent/diagrams"
+        self.responses["GET", "/agent/diagrams/tags"] = [json_reply(groups)]
+        self.responses["GET", query_path] = [json_reply(items)]
+        for args, expected in (
+            (("tags",), groups),
+            (
+                (
+                    "query",
+                    "--keywords",
+                    "流程 & grid",
+                    "--tag",
+                    "process",
+                    "--tag",
+                    "3",
+                    "--tag",
+                    "flat",
+                ),
+                items,
+            ),
+        ):
+            self.assertEqual(self.run_json("diagram", *args)["data"], expected)
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.routes()[0], ("GET", "/agent/diagrams/tags"))
+        method, target = self.routes()[1]
+        self.assertEqual(method, "GET")
+        parts = urlsplit(target)
+        self.assertEqual(parts.path, query_path)
+        self.assertEqual(
+            parse_qs(parts.query),
+            {"keywords": ["流程 & grid"], "tags": ["process", "3", "flat"]},
+        )
+
+    def test_diagram_query_validates_filters_and_preserves_empty_and_business_results(
+        self,
+    ):
+        for args in ((), ("--tag", " "), ("--keywords", " ")):
+            self.assertEqual(
+                self.run_json("diagram", "query", *args, expected_exit=1)["code"], -2
+            )
+        self.assertEqual(self.routes(), [])
+        path = "/agent/diagrams?tags=unknown"
+        empty = {"total": 0, "items": []}
+        error = {"code": 100, "msg": "Catalog unavailable", "data": None, "extra": True}
+        self.responses["GET", path] = [
+            json_reply(empty),
+            (200, {}, json.dumps(error).encode()),
+        ]
+        for expected_exit, expected in (
+            (0, {"code": 0, "msg": "ok", "data": empty}),
+            (1, error),
+        ):
+            self.assertEqual(
+                self.run_json(
+                    "diagram", "query", "--tag", "unknown", expected_exit=expected_exit
+                ),
+                expected,
+            )
+        self.assertEqual(self.routes(), [("GET", path)] * 2)
 
     def test_fetch_rejects_html_or_empty_markdown_after_unicode_whitespace(self):
         for content in (" <HtMl>Not Markdown</HtMl>", "﻿ \n"):
@@ -460,7 +609,7 @@ class SessionIntegrationTests(unittest.TestCase):
 
         self.responses["GET", STATUS] = [json_reply(pending), blocked_status]
         with subprocess.Popen(
-            python_command(CLI, "session", "fetch", SESSION_ID, "--wait", "30"),
+            python_command(self.cli, "session", "fetch", SESSION_ID, "--wait", "30"),
             cwd=self.cwd,
             env=self.env,
             stdout=subprocess.PIPE,

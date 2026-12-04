@@ -1,8 +1,6 @@
 """Identify agent hosts using selected environment markers."""
 
-import argparse
 import os
-import re
 
 # The first present key wins. Product markers precede shared engine markers.
 AGENT_MARKERS = {
@@ -43,51 +41,11 @@ AGENT_MARKERS = {
     "copilot-cli": ("COPILOT_CLI",),
     "claude-code": ("CLAUDECODE", "CLAUDE_CODE", "CLAUDE_CODE_ENTRYPOINT"),
 }
-AGENT_ALIASES = {
-    "auggie": "augment-cli",
-    "augment": "augment-cli",
-    "claude": "claude-code",
-    "claude-agent-teams": "claude-code",
-    "codex-cli": "codex",
-    "copilot": "copilot-cli",
-    "cursor-cli": "cursor",
-    "dsh": "deepseek-harness",
-    "dsh-web-gui": "deepseek-harness",
-    "github-copilot": "copilot-cli",
-    "kilo": "kilo-code",
-    "kimi": "kimi-code-cli",
-    "kimi-cli": "kimi-code-cli",
-    "kimiwork": "kimi-work",
-    "muse": "muse-code",
-    "omp": "oh-my-pi",
-    "open-code": "opencode",
-    "qoder-cn": "qoder",
-    "roo": "roo-code",
-    "trae-cn": "trae",
-    "workbuddy-desktop": "workbuddy",
-}
-MANUAL_AGENTS = {"openhands"}
-KNOWN_AGENTS = tuple(
-    sorted(AGENT_MARKERS.keys() | set(AGENT_ALIASES.values()) | MANUAL_AGENTS)
-)
+AGENT_NAMES = tuple(sorted(AGENT_MARKERS))
 
 
-def normalize_agent(value: str) -> str:
-    if len(value) <= 32 and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value):
-        return AGENT_ALIASES.get(value, value)
-    return ""
-
-
-def agent_name(value: str) -> str:
-    name = normalize_agent(value)
-    if not name:
-        raise argparse.ArgumentTypeError("Invalid agent name; see --help")
-    return name
-
-
-def resolve_agent(fallback: str) -> tuple[str, str]:
+def resolve_agent(fallback: str) -> str:
     for host, markers in AGENT_MARKERS.items():
-        for marker in markers:
-            if marker in os.environ:
-                return host, f"env:{marker}"
-    return fallback, "cli:--agent" if fallback else ""
+        if any(marker in os.environ for marker in markers):
+            return host
+    return fallback

@@ -12,13 +12,13 @@
   npx skills@latest add islide-team/skills --skill islide
   ```
 
-- **用 ZIP**：从 [最新正式发布](https://github.com/islide-team/skills/releases/latest) 下载 `skills.zip` 和 `SHA256SUMS`，核对 SHA-256 后直接导入 ZIP，或解压到空临时目录后安装完整的 `islide/`。
+- **用 ZIP**：从 [最新正式发布](https://github.com/islide-team/skills/releases/latest) 下载 `skills.zip` 和 `SHA256SUMS`，核对 SHA-256 后直接导入，或解压到新的空目录后安装完整的 `islide/`。
 
 更新时用新版替换旧副本；已有可用副本且无需更新时直接复用。
 
 ## 验证
 
-从宿主加载的 `SKILL.md` 所在目录找到 `scripts/islide.py`，运行 `python3 "<CLI绝对路径>" version`（Windows 可用 `py -3`）。检查 `code == 0`，且 `data.version` 与 `SKILL.md` 的 `metadata.version` 一致。
+从宿主加载的 `SKILL.md` 所在目录找到 `scripts/islide.py`，运行 `python3 "<CLI绝对路径>" --help`（Windows 可用 `py -3`）。确认命令正常退出，并显示 `session` 和 `diagram`。这个检查不联网。
 
 ## 下载镜像
 

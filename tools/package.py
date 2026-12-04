@@ -13,10 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_MD = "islide/SKILL.md"
 MEMBERS = (
     SKILL_MD,
-    "islide/scripts/agent.py",
+    "islide/scripts/api/__init__.py",
+    "islide/scripts/api/agent.py",
+    "islide/scripts/api/client.py",
+    "islide/scripts/api/diagram.py",
+    "islide/scripts/api/session.py",
+    "islide/scripts/commands/__init__.py",
+    "islide/scripts/commands/main.py",
+    "islide/scripts/commands/diagram.py",
     "islide/scripts/islide.py",
-    "islide/scripts/session.py",
-    "islide/scripts/transport.py",
+    "islide/scripts/commands/session.py",
+    "islide/scripts/requests.py",
 )
 IMPORTER_FIELDS = (
     "version",
@@ -27,7 +34,9 @@ IMPORTER_FIELDS = (
 )
 
 
-def importer_skill(source: bytes, release_tag: str | None = None) -> bytes:
+def build_entries(release_tag: str | None = None) -> dict[str, bytes]:
+    entries = {member: read_member(member) for member in MEMBERS}
+    source = entries[SKILL_MD]
     opening = re.match(rb"---(\r?\n)", source)
     closing = (
         re.compile(rb"^---(?:\r?\n|\Z)", re.MULTILINE).search(source, opening.end())
@@ -50,9 +59,10 @@ def importer_skill(source: bytes, release_tag: str | None = None) -> bytes:
         )
     if any(field in header for field in IMPORTER_FIELDS):
         raise ValueError("Importer fields belong in SKILL.md metadata only")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", metadata["version"]):
+    version = metadata["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("metadata.version must be a literal dotted version")
-    expected_tag = f"v{metadata['version']}"
+    expected_tag = f"v{version}"
     if release_tag is not None and release_tag != expected_tag:
         raise ValueError(
             f"Release tag must match metadata.version: expected {expected_tag}"
@@ -61,7 +71,8 @@ def importer_skill(source: bytes, release_tag: str | None = None) -> bytes:
     fields = {field: metadata[field] for field in IMPORTER_FIELDS}
     rendered = yaml.safe_dump(fields, allow_unicode=True, sort_keys=False, width=10_000)
     extra = rendered.replace("\n", opening[1].decode()).encode("utf-8")
-    return source[: closing.start()] + extra + source[closing.start() :]
+    entries[SKILL_MD] = source[: closing.start()] + extra + source[closing.start() :]
+    return entries
 
 
 def read_member(member: str) -> bytes:
@@ -74,8 +85,7 @@ def read_member(member: str) -> bytes:
 
 
 def package_skill(output_dir: Path, release_tag: str | None = None) -> Path:
-    entries = {member: read_member(member) for member in MEMBERS}
-    entries[SKILL_MD] = importer_skill(entries[SKILL_MD], release_tag)
+    entries = build_entries(release_tag)
     output_dir.mkdir(parents=True, exist_ok=True)
     destination = output_dir / "skills.zip"
     if os.path.lexists(destination):
