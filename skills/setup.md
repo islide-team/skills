@@ -33,4 +33,4 @@
 ## 下载镜像
 
 - **GitHub ZIP**：在 `skills.zip` 的官方 URL 前加 `https://gh-proxy.com/` 或 `https://gh-proxy.org/`。`SHA256SUMS` 从同一官方 Release 下载。
-- **npm**：使用 `npx` 时可加 `--registry=https://registry.npmmirror.com`。镜像不可用时改用 `--registry=https://registry.npmjs.org`。
+- **npm**：使用 `npx` 时可加 `--registry=https://registry.npmmirror.com`。
