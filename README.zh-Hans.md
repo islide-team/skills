@@ -9,7 +9,7 @@
 复制以下内容发给你的 Agent：
 
 ```text
-请阅读 https://agent.islide.cc/setup.md，按指南帮我安装 iSlide Skill。如果已经安装，请在需要时更新。
+请阅读 https://agent.islide.cc/setup.md，按指南帮我安装 iSlide Skill。如果已经安装，请执行更新。
 ```
 
 可以用 `npx` 安装，也可以用 [GitHub Releases](https://github.com/islide-team/skills/releases) 的 ZIP。安装方式和位置由当前宿主决定。运行 Skill 需要 Python 3.10+，只使用标准库。

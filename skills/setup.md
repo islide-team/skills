@@ -2,9 +2,13 @@
 
 `islide` Skill 自带 CLI，运行需要 Python 3.10+，无需另装 CLI 或 pip 依赖。
 
+## 安装前核对版本
+
+用户要求安装最新版或更新时，即使已有副本可用，也要核对宿主实际加载的 `SKILL.md` 中的 `metadata.version`，并与所选官方安装渠道的版本比较。未安装就安装；已安装且有更新就升级。只有确认没有更新时才复用现有副本，不自动降级。无法核实目标版本时，如实说明，不把「已安装」或 `--help` 正常当成「已是最新版」。
+
 ## 升级前清理旧版 iSlide CLI 和 Skill
 
-已有可用副本且无需更新时直接复用。升级时，由 Agent 按实际安装情况检查并清理以下旧版 iSlide CLI 和 `islide` Skill 的残留，再安装新版：
+确认新版可用后，由 Agent 按实际安装情况检查并清理以下旧版 iSlide CLI 和 `islide` Skill 的残留，再安装新版：
 
 - **旧 npm CLI**：包括从 npm 仓库或本地 `.tgz` 安装的 `@islide/cli`。如果用了 `--prefix "$HOME/.local"` 或其他前缀，按原前缀卸载。
 - **旧 CLI 文件**：检查 `~/.local/bin` 或实际安装目录中手工复制、或卸载后残留的 `islide` 启动器、二进制文件和链接。

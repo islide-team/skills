@@ -9,7 +9,7 @@ Use iSlide template guidelines to create editable PowerPoint presentations. The 
 Copy this message to your Agent:
 
 ```text
-Please read https://agent.islide.cc/setup.md and follow the guide to install the iSlide Skill for me. If it’s already installed, update it if needed.
+Please read https://agent.islide.cc/setup.md and follow the guide to install the iSlide Skill. If it’s already installed, update it.
 ```
 
 The guide covers installation with `npx` or the ZIP from [GitHub Releases](https://github.com/islide-team/skills/releases). The host determines how and where to install it. Running the Skill requires Python 3.10+ and only uses the standard library.
