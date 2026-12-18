@@ -1,7 +1,11 @@
 pre-commit:
   jobs:
-    - name: ruff
-      glob: "**/*.py"
-      run: >-
-        uv run --locked ruff check -- {staged_files} &&
-        uv run --locked ruff format --check -- {staged_files}
+    - name: node-check
+      glob:
+        - "**/*.mjs"
+        - "skills/islide/SKILL.md"
+        - "skills/islide/assets/editor/*"
+        - "skills/islide/references/*.md"
+        - "package.json"
+        - "package-lock.json"
+      run: npm run check

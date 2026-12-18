@@ -1,36 +1,26 @@
 # iSlide for Agent
 
-English · [简体中文](README.zh-Hans.md)
+用 iSlide 模板或公司自有模板，把大纲和资料做成可编辑的 PowerPoint。
 
-Use iSlide template guidelines to create editable PowerPoint presentations. The Skill bundles a CLI: you confirm a template on iSlide, the CLI retrieves its design guidelines and reference image links, and your Agent creates the presentation.
+## 怎么用
 
-## Install
+1. 把大纲或资料发给 Agent，说明这份 PPT 要用来做什么。
+2. 在 iSlide 模板选择页确认要用的模板。
+3. Agent 按模板的设计规范制作并交付可编辑的 `.pptx`。
 
-Copy this message to your Agent:
+## 安装或更新
+
+把下面这句话发给你的 Agent：
 
 ```text
-Please read https://agent.islide.cc/setup.md and follow the guide to install the iSlide Skill for me. If it’s already installed, update it if needed.
+请阅读 https://agent.islide.cc/setup.md，按指南帮我安装 iSlide Skill。如果已经安装，请执行更新。
 ```
 
-The guide covers installation with `npx` or the ZIP from [GitHub Releases](https://github.com/islide-team/skills/releases). The host determines how and where to install it. Running the Skill requires Python 3.10+ and only uses the standard library.
+指南提供 `npx` 安装和 [GitHub Releases](https://github.com/islide-team/skills/releases) ZIP 安装两种方式。你的 Agent 需要能运行 Node.js 22 LTS 或更新的兼容版本、访问 iSlide 并创建 PowerPoint 文件。安装后的 Skill 不需要 npm 依赖。
 
-## Develop
+## 试试这样用
 
-From the repository root, run these commands with uv and Python 3.11+. The HTTPS tests use OpenSSL and a local test server, not the live iSlide API.
-
-```sh
-uv run --locked ruff check .
-uv run --locked ruff format --check .
-uv run --locked python -m unittest discover -s tests -v
-uv run --locked python tools/package.py
-```
-
-Use `uv run --locked ruff check --fix .` to sort imports and apply safe lint fixes, and `uv run --locked ruff format .` to format the code. If Lefthook is installed, run `lefthook install` once per clone to check staged Python files before each commit.
-
-The packager writes `dist/skills/skills.zip` by default. To use a different output directory, pass `--out <directory>`. Existing ZIP files are not overwritten.
-
-## Release
-
-1. Update `metadata.version` in [`skills/islide/SKILL.md`](skills/islide/SKILL.md) and merge the changes into the default branch of [`islide-team/skills`](https://github.com/islide-team/skills).
-2. Tag that commit as `v<version>` (for example, `v0.2.0`) and push the tag. The [release workflow](.github/workflows/release.yml) validates the version, builds the ZIP, and runs the tests before publishing.
-3. Verify `skills.zip` and `SHA256SUMS` on the matching [GitHub Release](https://github.com/islide-team/skills/releases). Before enforcing a new minimum version on the server, verify that users can download the ZIP and that a host can load the complete Skill.
+- 「用 iSlide 模板帮我做一份季度经营汇报 PPT。」
+- 「用 iSlide 把这份培训大纲做成一份面向新员工的入职培训 PPT。」
+- 「用 iSlide 把这份产品资料整理成一份面向客户的产品介绍 PPT。」
+- 「刚做好的 PPT 我想边看边改。帮我打开，我会选中要调整的元素，一起改完后再导出新文件。」
