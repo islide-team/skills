@@ -133,7 +133,7 @@ function dosTime(date) {
   return ((day << 16) | time) >>> 0;
 }
 
-// Every member carries the commit time, so the same commit always yields the same ZIP bytes.
+// Every member carries the commit time; deflate output still depends on the Node.js zlib build.
 export function createZipBuffer(entries, { prefix = '', mtime = commitTime() } = {}) {
   const archive = new AdmZip();
   const timeval = dosTime(mtime);
