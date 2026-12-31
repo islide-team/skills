@@ -122,7 +122,7 @@ integration('create sends metadata and fetch preserves service fields and numeri
   const referenceUrl = `${origin}/reference.png`;
   on(`GET ${STATUS}`, reply({ status: 'selected' }));
   on(`GET ${STATUS}/data`, [200, {}, '{"code":0,"msg":"ok","future":900719925474099312345,"data":' +
-    `{"design_md_url":"${origin}/asset","reference_images":["${referenceUrl}"],` +
+    `{"design_md_url":"${origin}/asset","source_type":"private","reference_images":["${referenceUrl}"],` +
     '"unknown":{"precise":0.12345678901234567890123456789,"extreme":1e+10000}}}']);
   on('GET /asset', [302, { Location: '/design.md' }, '']);
   on('GET /design.md', [200, { 'Content-Type': 'text/markdown' }, `\ufeff${design}`]);
@@ -130,6 +130,7 @@ integration('create sends metadata and fetch preserves service fields and numeri
   assert.ok(basename(data.design_md_file).endsWith('-asset.md'));
   assert.equal(await readFile(data.design_md_file, 'utf8'), design);
   if (process.geteuid) assert.equal((await stat(data.design_md_file)).mode & 0o077, 0);
+  assert.equal(data.source_type, 'private');
   assert.deepEqual(data.source_preview_images, [referenceUrl]);
   assert.ok(!Object.hasOwn(data, 'design_md_url') && !Object.hasOwn(data, 'design_md'));
   assert.ok(!Object.hasOwn(data, 'reference_images'));
